@@ -1,0 +1,3 @@
+# 核心模拟、网页家属端和 AI 模板兜底只使用 Python 标准库。
+# 只有真实串口接入 serial_bridge.py 时才需要 pyserial。
+pyserial>=3.5
