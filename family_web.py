@@ -13,7 +13,7 @@
   MonitorService.ingest(telemetry) 即可，页面和 AI 层不用改。
 - AI 问答/日报走 ai_interaction.py（Gemini + 模板兜底），
   Key 放在同目录 .env，绝不出现在网页里。
-- 页面明确标注“模拟数据”，不能把模拟结果写成实测。
+- 页面明确标注“模拟数据”，答辩和论文里不能把模拟结果写成实测。
 """
 
 from __future__ import annotations
@@ -44,10 +44,13 @@ class MonitorService:
         self.seq = 0
         self.history: list[dict[str, Any]] = []
         self.events: list[dict[str, Any]] = []
+        self.last_real_at: float = 0.0  # 最近一帧真实开发板数据的到达时间
         self._seed_demo_day()
 
     # -- 数据入口：真实硬件接入时也走这里 ----------------------------------
     def ingest(self, telemetry: dict[str, Any], when: str | None = None) -> dict:
+        if str(telemetry.get("imu", {}).get("source", "")).startswith("board"):
+            self.last_real_at = time.time()
         with self.lock:
             self.system.process(telemetry)
             decision = dict(self.system.board.state.get("decision") or {})
@@ -121,7 +124,8 @@ class MonitorService:
         board = self.system.board.state
         telemetry = board.get("telemetry", {})
         return {
-            "simulated": True,
+            "simulated": time.time() - self.last_real_at > 10,
+            "data_source": "真实开发板数据" if time.time() - self.last_real_at <= 10 else "模拟数据演示",
             "online": board.get("online", False),
             "telemetry": telemetry,
             "assessments": board.get("assessments", {}),
@@ -215,7 +219,7 @@ PAGE = r"""<!DOCTYPE html>
 </head>
 <body>
 <header>
-  <h1>老人活动状态监测 · 家属端 <span class="badge">模拟数据演示</span></h1>
+  <h1>老人活动状态监测 · 家属端 <span class="badge" id="dataBadge">模拟数据演示</span></h1>
   <p>STM32 感知终端 → 多智能体协同决策 → AI 家属助手（Gemini）</p>
 </header>
 <main>
@@ -246,7 +250,7 @@ PAGE = r"""<!DOCTYPE html>
     </div>
 
     <div class="card sim" style="margin-top:18px">
-      <h2>模拟演示（硬件接入后由开发板真实数据驱动）</h2>
+      <h2>模拟演示按钮（真实开发板数据接入时以板子数据为准）</h2>
       <button onclick="sim('walk')">正常行走</button>
       <button onclick="sim('sit')">静坐</button>
       <button onclick="sim('fast_sit')">快速坐下</button>
@@ -291,9 +295,12 @@ function render(s){
   $('temp').textContent = physio.temp_c ?? '—';
   $('pitch').textContent = imu.pitch_deg ?? '—';
   $('still').textContent = imu.still_seconds ?? '—';
-  $('gps').textContent = gps.valid ? (gps.inside_geofence ? '安全区域内' : '已离开安全区域') : '暂无定位';
+  $('gps').textContent = gps.valid && gps.lat != null
+    ? gps.lat.toFixed(4) + ', ' + gps.lng.toFixed(4) + (gps.inside_geofence ? '（安全区域内）' : '（已离开安全区域）')
+    : '暂无定位';
   $('reasons').innerHTML = '<b>判断依据：</b>' + (d.reasons || []).join('；');
   $('aiHint').textContent = '（' + s.ai_source_hint + '）';
+  $('dataBadge').textContent = s.data_source || '模拟数据演示';
   const a = s.assessments || {};
   $('agents').innerHTML =
     `<div><b>活动识别智能体</b>：${a.activity?.activity ?? '—'}，跌倒置信度 ${a.activity?.fall_confidence ?? '—'}</div>` +

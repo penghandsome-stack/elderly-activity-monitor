@@ -1,7 +1,7 @@
 """
 AI 交互层：用 Gemini 做家属问答、健康日报和报警解释。
 
-设计边界
+设计边界（论文和答辩都要讲清）
 ------------------------------
 1. 大模型只解释和建议，绝不决定报不报警。报警结论来自 agents.py
    里的多智能体融合决策，本模块只把结论翻译成家属能懂的话。
@@ -10,7 +10,7 @@ AI 交互层：用 Gemini 做家属问答、健康日报和报警解释。
 3. 没有 Key、断网、接口报错时，自动退回本地模板文案，
    保证家属端永远有话可说，报警链路不受影响。
 4. Key 只从环境变量 GEMINI_API_KEY 或同目录 .env 文件读取，
-   绝不写进代码，也不要提交到 GitHub。
+   绝不写进代码、绝不提交到 GitHub、论文截图要打码。
 
 用法
 ----
@@ -40,7 +40,7 @@ from typing import Any
 
 DEFAULT_MODEL = "gemini-flash-lite-latest"   # 免费层级可用；可用环境变量 GEMINI_MODEL 覆盖
 API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-TIMEOUT_S = 20
+TIMEOUT_S = 8  # 连板子热点无外网时快速失败、走模板兜底，避免页面长时间“思考中”
 
 
 # ---------------------------------------------------------------------------
@@ -131,7 +131,7 @@ def build_summary(records: list[dict[str, Any]], date_label: str = "今日") -> 
 
 
 def demo_summary() -> HealthSummary:
-    """没有真实硬件数据时的模拟摘要，仅用于演示，不能当作真实结果。"""
+    """没有真实硬件数据时的模拟摘要，仅用于演示，论文里不能当真实结果。"""
     return HealthSummary(
         date_label="今日（模拟数据）",
         active_minutes=192,
